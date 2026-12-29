@@ -46,6 +46,11 @@ of this repository.
    the key in the repo or in plaintext task-definition environment variables.
    Replace plaintext legacy banking task-definition tokens with ECS secrets
    when rotating them; the rollout helper does not change that existing setup.
+   In the current demo account the findings route has been verified against
+   `Security/Crowdstrike Falcon` and the simulator is paused. The two example
+   findings and their matching application/ingress logs are linked in
+   [security-sim/README.md](security-sim/README.md). Recreate and verify the
+   route before enabling scenarios in a restored tenant; it is not codified here.
 
 ## Before relying on GitHub as a backup
 

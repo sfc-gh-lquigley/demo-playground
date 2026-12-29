@@ -46,13 +46,13 @@ The sender includes `X-Observe-Target-Package: Security` as shown in the
 Security source setup instructions. For Generic HTTP data, verify the token
 association or explicit route in the tenant rather than assuming the header
 selects the source.
-The earlier probe to `/v1/http/security-sim` received an HTTP success but was
-**not located in a queryable findings dataset**; it does not establish that
-the new `/findings` path is routed. Keep the scenario `paused` until a
-finding-only probe is queryable. App scenarios are also gated by SSM
-`/security-sim/routing-verified=false`; change it to `true` **only after**
-locating the probe in the intended source. `ingest-probe` works while false.
-Then run controlled scenarios:
+An earlier probe routed to `OPAL101` while the Security route was disabled.
+After enabling it, a fresh `/findings` probe was independently found in
+`Security/Crowdstrike Falcon` (source dataset `43449595`), not `OPAL101`.
+The app-scenario gate `/security-sim/routing-verified` is now `true`; SSM
+`/security-sim/scenario` is `paused` after the two single-run checks below.
+For a fresh tenant, repeat the probe and check its actual destination before
+setting the gate to `true`. A probe does not contact either application:
 
 ```bash
 aws ssm put-parameter --region us-west-2 --name /security-sim/scenario \
@@ -104,17 +104,25 @@ For rollback, set SSM to `paused`; to stop Fargate costs, set the ECS service
 desired count to zero. Restore the previous task revision if necessary. Logs are
 in `/ecs/security-sim`. Do not paste the token or secret contents into logs.
 
-### Current deployment checkpoint (2026-12-29)
+### Validated deployment checkpoint (2026-12-29)
 
 - `auth-service:14` and `wire-orchestrator:18` run the signed, five-minute
   training-marker gate. Both services are healthy. The prior non-demo task
   revisions are `auth-service:9` and `wire-orchestrator:13`; switch both back
   together if the training path affects ordinary traffic.
-- The coordinator uses `security-sim:10`, one running task in its own ECS
+- The coordinator uses `security-sim:11`, one running task in its own ECS
   cluster. `/security-sim/scenario=paused` and
-  `/security-sim/routing-verified=false`. Leave them that way until the
-  `/findings` probe is found in a queryable destination; an HTTP success alone
-  is insufficient.
+  `/security-sim/routing-verified=true`. Pause it again after each manual run;
+  setting `auto` would begin the low-rate alternating schedule.
+- A [shop finding](https://146268791759.observeinc.com/workspace/41249703/worksheet/v32z0t68~?s=62915-r9h6f1zm)
+  was found in the Security source. The exact request marker, public client IP,
+  time and HTTP 200 matched independently collected
+  [ingress-nginx and frontend-proxy logs](https://146268791759.observeinc.com/workspace/41249703/worksheet/dy3lw97c~?s=62915-0hnkek8k).
+- A [bank training finding](https://146268791759.observeinc.com/workspace/41249703/worksheet/rgooiru5~?s=62915-9vxjo4qa)
+  referenced a rejected wire. The exact `wire_transfer_id` and demo marker
+  matched [Banking/App Logs](https://146268791759.observeinc.com/workspace/41249703/worksheet/6n39jwwg~?s=62915-crh966u0)
+  on `wt-app-01`, with a shared trace ID. This proves an orchestrator log
+  correlation; auth-service log delivery was not independently verified.
 - A shared signing key is injected via Secrets Manager into all three tasks.
   Rotate the key in the manager and force fresh deployments to load a new
   version. Do not copy secret values into commands, logs or Git.
@@ -161,12 +169,9 @@ correlated by the returned `wire_transfer_id` and a gated demo marker.
 ## Gaps relative to the proposed full demo
 
 - The ECS service is deployed independently and currently paused with the token
-  supplied via ECS Secrets Manager. The `/findings` destination has not been
-  verified; the routing-ready gate is false. No MCP investigation skill has
-  been created by this directory.
-- A single ingest-only probe using the Security token and package header
-  received HTTP success, but `Security/Crowdstrike Falcon` did not yet return
-  the probe in a query. Keep scenarios paused until this is resolved.
+  supplied via ECS Secrets Manager. Findings routing and the two v1
+  cross-source joins were verified. No MCP investigation skill has been
+  created by this directory.
 - There is no Falcon integration: this is **not Falcon Event Streams output**.
   Introducing vendor-shaped events requires checking the vendor's current schema
   and labeling them as simulated, not authentic detections.
@@ -177,10 +182,9 @@ correlated by the returned `wire_transfer_id` and a gated demo marker.
   envisioned. Adding such findings requires verifying vulnerable versions and
   producing corroborating app evidence; ordinary GETs and transfers are not
   evidence of a CVE exploit.
-- Image builds and the ECS deployment have been verified. The earlier generic
-  ingest probe received an HTTP success, but findings routing and end-to-end
-  cross-application correlation are **not** verified until the new destination
-  can be queried.
+- Image builds, ECS deployment, findings routing and one controlled request
+  for each application were verified. This is not proof of any CVE exposure,
+  successful attack, or production CrowdStrike integration.
 - The existing banking task definitions still include legacy plaintext Observe
   credentials. The deployment helper preserves those settings; migrate and
   rotate them separately. Never print complete task definitions or check them
