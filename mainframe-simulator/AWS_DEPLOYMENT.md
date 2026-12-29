@@ -1,7 +1,7 @@
 # AWS Deployment - Quick Reference
 
 ## Repository
-https://github.com/sfc-gh-lquigley/mainframe-simulator
+https://github.com/sfc-gh-lquigley/demo-playground
 
 ## Prerequisites
 
@@ -25,7 +25,8 @@ export AWS_REGION=us-east-1
 ### 1. Clone Repository
 
 ```bash
-git clone https://github.com/sfc-gh-lquigley/mainframe-simulator.git
+git clone https://github.com/sfc-gh-lquigley/demo-playground.git
+cd demo-playground
 cd mainframe-simulator
 ```
 
@@ -244,6 +245,6 @@ terraform destroy \
 
 ---
 
-**Repository**: https://github.com/sfc-gh-lquigley/mainframe-simulator  
+**Repository**: https://github.com/sfc-gh-lquigley/demo-playground
 **Documentation**: See README.md and DEPLOYMENT.md  
 **Questions**: luke.quigley@snowflake.com

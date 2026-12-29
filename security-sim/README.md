@@ -17,7 +17,7 @@ Each scenario emits several `simulated_evidence` records followed by a
 `simulated_detection`. The finding's `evidence_event_ids` array points to the
 evidence; `scenario_id`, `application`, `service_name` and host/cluster identity
 are the other join keys. The bank identities match
-[`network-sim/netsim/topology.yaml`](../network-sim/netsim/topology.yaml).
+[`mainframe-simulator/network-sim/netsim/topology.yaml`](../mainframe-simulator/network-sim/netsim/topology.yaml).
 The otel-demo cluster name should be checked against the live Observe resource
 before ingesting. Fixed start times produce stable event IDs, so replaying the
 same run is deduplicable by `event_id` in a downstream ingestion pipeline.

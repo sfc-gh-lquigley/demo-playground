@@ -206,5 +206,5 @@ terraform destroy \
 
 ---
 
-**Repository**: https://github.com/sfc-gh-lquigley/mainframe-simulator
+**Repository**: https://github.com/sfc-gh-lquigley/demo-playground
 **Latest commit**: da17988 (OTel APM fix)

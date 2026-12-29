@@ -18,7 +18,7 @@ export OBSERVE_TOKEN=your_datastream_token
 ### 2. Start Services
 
 ```bash
-cd wire-transfer-demo
+cd demo-playground/mainframe-simulator
 docker-compose up -d
 ```
 

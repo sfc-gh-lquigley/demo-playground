@@ -1,143 +1,27 @@
-# Wells Fargo Wire Transfer Demo
+# Demo Playground
 
-A production-realistic wire transfer system with OTel-instrumented microservices, mainframe integration, and proper log-trace correlation for AWS ECS deployment.
+Source and recovery guidance for the Observe demo environment. The repository
+contains two independent projects:
 
-## Architecture
+| Project | Contents | Status |
+| --- | --- | --- |
+| [mainframe-simulator](mainframe-simulator/README.md) | Banking wire-transfer services, simulated mainframe, network simulator, traffic generator, CMDB reference data and deployment scripts | Source and examples committed; deployment scripts contain account-specific settings and need review before reuse |
+| [security-sim](security-sim/README.md) | Deterministic, offline security evidence and correlated synthetic findings for banking and otel-demo | Offline only; not a live Falcon integration or deployment |
 
-```
-API Gateway → Wire Orchestrator → [Auth, Fraud, Compliance, Account, Payment Gateway]
-                                          ↓
-                                    Mainframe (z/OS style logs)
-                                          ↓
-                                    Kafka Event Bus
-                                          ↓
-                         [Notification, Analytics, Audit Services]
-```
-
-## Services
-
-| Service | Language | Port | OTel | Description |
-|---------|----------|------|------|-------------|
-| wire-orchestrator | Python FastAPI | 8000 | ✓ | Main orchestrator |
-| auth-service | Node.js Express | 8001 | ✓ | Customer auth & MFA |
-| fraud-service | Python FastAPI | 8002 | ✓ | ML risk scoring |
-| compliance-service | Go | 8003 | ✓ | OFAC/AML screening |
-| account-service | Java Spring Boot | 8004 | ✓ | Balance check |
-| mainframe-api | Python Flask | 8005 | ✗ | Core banking (CICS/DB2 sim) |
-| payment-gateway | Python FastAPI | 8006 | ✓ | SWIFT integration |
-| notification-service | Python | - | ✓ | Email/SMS notifications |
-| analytics-service | Python | - | ✓ | Data warehouse writes |
-| audit-service | Python | - | ✓ | Immutable audit log |
-
-## Trace & Log Correlation
-
-### Modern Services (OTel)
-All services except mainframe-api use OTel logger with automatic `trace_id` injection:
-
-```json
-{
-  "timestamp": "2026-01-28T14:32:01.234Z",
-  "level": "info",
-  "service.name": "wire-orchestrator",
-  "trace_id": "abc123...",
-  "span_id": "001",
-  "message": "Wire transfer initiated",
-  "wire_transfer_id": "WTX-20260128-ABC123"
-}
-```
-
-### Mainframe (z/OS style)
-Mainframe logs business transaction ID but NOT trace_id:
-
-```
-2026-01-28 14:32:02.567	INFO	CICS-TXN-001234	DB2CONN	Query account balance	TXID=WTX-20260128-ABC123	CUST=CUST-9876	ACCT=1234567890	QUERY_MS=12	DB2_CORR=SYSLH20260128143202
-```
-
-**Correlation**: Join on `wire_transfer_id` (business transaction ID)
-
-## AWS Deployment
-
-```
-VPC
-├── Public Subnet: ALB
-└── Private Subnet: ECS Fargate (all services), MSK (Kafka), ElastiCache (Redis)
-```
-
-### Prerequisites
-- AWS account with ECS, MSK, ElastiCache permissions
-- Terraform 1.5+
-- Docker
-- Observe account with datastream token
-
-### Deploy
-
-1. Build and push Docker images:
-```bash
-cd deploy
-./build_images.sh
-```
-
-2. Deploy infrastructure:
-```bash
-cd infrastructure/terraform
-terraform init
-terraform apply
-```
-
-3. Start traffic generator:
-```bash
-cd traffic-generator
-python generate_traffic.py
-```
-
-## Failure Scenarios
-
-| Scenario | Frequency | Impact |
-|----------|-----------|--------|
-| MFA timeout | 5% | Rejected |
-| High fraud risk | 10% | Rejected |
-| OFAC match | 3% | Held |
-| Insufficient funds | 5% | Rejected |
-| Mainframe timeout | 2% | Retried, then failed |
-| DB2 deadlock | 1% | Retried |
-| SWIFT timeout | 5% | Retried |
-
-## Traffic Pattern
-
-- 10-50 wire transfers per minute
-- Peak hours: 9am-5pm ET
-- Realistic amounts: $1k-$500k
-- Customer IDs: CUST-0001 to CUST-9999
-
-## Observability
-
-### Synthetic security investigations
-
-[`security-sim/README.md`](security-sim/README.md) describes an offline,
-reproducible security-evidence dataset and the additional work needed to
-recreate it in Observe. It is not a live Falcon integration.
-See [RECOVERY.md](RECOVERY.md) for the full inventory of what a fresh clone
-can restore and the remaining AWS and Observe dependencies.
-
-### Service Map
-View in Observe: Shows all service dependencies including mainframe as external dependency
-
-### Distributed Traces
-Full trace from API Gateway → Mainframe (~1.5-3s)
-
-### Log-Trace Correlation
-Use Observe's OPAL query language to correlate traces and logs:
-- Modern services automatically include `trace_id` in all log entries
-- Mainframe logs can be joined using business transaction ID (`wire_transfer_id`)
-
-## Local Development
-
-Each service includes a README with local dev instructions. Use Docker Compose for local testing:
+Start in the project directory when using its relative-path commands:
 
 ```bash
-docker-compose up
+cd mainframe-simulator
+docker compose config
 ```
 
-## License
+From the repository root, generate offline security events with:
 
-Internal demo - Snowflake Inc.
+```bash
+python3 security-sim/generate.py --start 2026-12-29T00:00:00Z
+python3 -m unittest discover -s security-sim -p 'test_*.py'
+```
+
+See [RECOVERY.md](RECOVERY.md) for the reconstruction checklist and what is
+not yet recoverable from Git. No credentials, Observe tokens or Terraform state
+belong in the repository.

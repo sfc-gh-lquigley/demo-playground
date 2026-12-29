@@ -7,30 +7,30 @@ of this repository.
 
 ## Restore order
 
-1. Read [README.md](README.md), [AWS_DEPLOYMENT.md](AWS_DEPLOYMENT.md), and
-   [DEPLOYMENT.md](DEPLOYMENT.md). Set up an AWS profile, Docker, Terraform and
+1. Read [README.md](README.md), [AWS_DEPLOYMENT.md](mainframe-simulator/AWS_DEPLOYMENT.md), and
+   [DEPLOYMENT.md](mainframe-simulator/DEPLOYMENT.md). Set up an AWS profile, Docker, Terraform and
    a new Observe tenant/datastream before provisioning. Never paste tokens into
    task-definition JSON checked into Git.
-2. Review [infrastructure/terraform](infrastructure/terraform) and
-   [deploy](deploy) against the target account. Several scripts refer to
+2. Review [infrastructure/terraform](mainframe-simulator/infrastructure/terraform) and
+   [deploy](mainframe-simulator/deploy) against the target account. Several scripts refer to
    account-specific subnets, roles, Cloud Map namespace IDs and security groups.
    Replace those identifiers in a reviewed configuration; do not run the
    scripts unchanged in an empty account.
 3. Restore the wire-transfer services, traffic generator and OTel collector.
    Confirm application logs and spans reach the new tenant before importing
    additional data. Set host identity consistently with
-   [deploy/set_host_attributes.sh](deploy/set_host_attributes.sh).
+   [deploy/set_host_attributes.sh](mainframe-simulator/deploy/set_host_attributes.sh).
 4. Restore the network simulator from
-   [network-sim](network-sim) and [deploy/deploy_network_sim.sh](deploy/deploy_network_sim.sh).
+   [network-sim](mainframe-simulator/network-sim) and [deploy/deploy_network_sim.sh](mainframe-simulator/deploy/deploy_network_sim.sh).
    Its topology file defines the simulated hosts and links. Do not treat the
    fake east-region host labels as proof that ECS tasks run in us-east-1.
 5. Import the ServiceNow-style reference data from
-   [observe/cmdb](observe/cmdb) and recreate the transformations/datasets in
+   [observe/cmdb](mainframe-simulator/observe/cmdb) and recreate the transformations/datasets in
    the new tenant. The repository currently contains only a minimal
-   [Observe Terraform file](observe/terraform/main.tf), not a complete
+   [Observe Terraform file](mainframe-simulator/observe/terraform/main.tf), not a complete
    Observe export. Recheck all dataset IDs and correlation tags after import.
 6. Restore otel-demo separately from its actual deployment repository; this
-   wire-transfer repository does not contain the EKS cluster manifests, ingress
+   demo-playground repository does not contain the EKS cluster manifests, ingress
    configuration or Observe agent configuration for that application.
 7. Generate the offline security dataset with
    [security-sim](security-sim). Follow its README to set up a synthetic-event
@@ -39,10 +39,11 @@ of this repository.
 
 ## Before relying on GitHub as a backup
 
-- Compare `git status` to the remote. Untracked `network-sim/`, `observe/cmdb/`
-  and other demo files are **not** part of a GitHub checkout until reviewed,
-  committed and pushed. Never add `observe/terraform/terraform.tfstate*`,
-  `.env`, credentials, tokens or exports of production data.
+- Compare `git status` to the remote. Banking source, network simulation and
+  CMDB sample files are committed, but ignored local state and account-side
+  resources are **not** in a GitHub checkout. Never add
+  `mainframe-simulator/observe/terraform/terraform.tfstate*`, `.env`,
+  credentials, tokens or exports of production data.
 - Make the environment-specific identifiers in deployment scripts parameters
   instead of copying values from the current account.
 - Export or codify Observe datasets, resource links, and the investigation

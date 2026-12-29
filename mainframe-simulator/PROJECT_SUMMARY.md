@@ -76,7 +76,7 @@ Join mainframe logs to distributed traces via business transaction ID
 
 ### Local Testing (5 minutes)
 ```bash
-cd wire-transfer-demo
+cd demo-playground/mainframe-simulator
 
 # Set Observe credentials
 export OBSERVE_CUSTOMER_ID=your_customer_id
@@ -116,7 +116,7 @@ cd ../../deploy
 ## Project Structure
 
 ```
-wire-transfer-demo/
+demo-playground/mainframe-simulator/
 ├── services/
 │   ├── wire-orchestrator/      # ✅ Python FastAPI (Full)
 │   ├── auth-service/            # ✅ Node.js Express (Full)

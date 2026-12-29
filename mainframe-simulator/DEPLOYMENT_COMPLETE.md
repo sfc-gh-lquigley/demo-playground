@@ -38,7 +38,7 @@ All 9 services built and pushed to ECR:
 
 ### 1. Create Remaining Task Definitions
 ```bash
-cd /Users/lquigley/Downloads/postgres-otel-demo/wire-transfer-demo/deploy
+cd demo-playground/mainframe-simulator/deploy
 # Create task definitions for:
 # - compliance-service
 # - mainframe-api
@@ -120,7 +120,7 @@ docker build -t traffic-generator .
 - Various wire transfer amounts
 
 ## 🔗 Repository
-https://github.com/sfc-gh-lquigley/mainframe-simulator
+https://github.com/sfc-gh-lquigley/demo-playground
 
 ## 📝 Notes
 - MSK cluster creation took ~15-20 minutes

@@ -30,7 +30,7 @@ All services have ECS task definitions and services created, currently deploying
 
 ### 2. No Traffic Generator
 **Problem**: No way to trigger wire transfer requests
-**Status**: Code exists at `/wire-transfer-demo/traffic-generator/` but not deployed
+**Status (July 2026 snapshot)**: Code exists at `mainframe-simulator/traffic-generator/` but was not yet deployed at the time
 **Solution Needed**: Build Docker image and deploy as ECS task
 
 ### 3. Initial Deployment Had IAM Issue
@@ -77,7 +77,7 @@ aws ecs update-service \
 
 ### Step 3: Deploy Traffic Generator
 ```bash
-cd /Users/lquigley/Downloads/postgres-otel-demo/wire-transfer-demo/traffic-generator
+cd demo-playground/mainframe-simulator/traffic-generator
 
 # Build and push Docker image
 docker build -t traffic-generator .
