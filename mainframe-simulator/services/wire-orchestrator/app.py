@@ -40,6 +40,7 @@ from kafka import KafkaProducer
 import json
 
 import netfault
+from demo_scenario import controlled_marker, demo_marker_supplied
 
 
 # Configuration
@@ -155,6 +156,9 @@ class WireTransferRequest(BaseModel):
     amount: float = Field(..., gt=0, example=50000.00)
     currency: str = Field(default="USD", example="USD")
     purpose: str = Field(..., example="Invoice payment")
+    demo_request_id: Optional[str] = None
+    demo_signature: Optional[str] = Field(default=None, exclude=True)
+    demo_issued_at: Optional[int] = Field(default=None, exclude=True)
 
 
 class WireTransferResponse(BaseModel):
@@ -291,6 +295,13 @@ async def initiate_wire_transfer(request: WireTransferRequest):
     """
     start_time = datetime.now(timezone.utc)
     wire_transfer_id = generate_wire_transfer_id()
+    demo_marker = controlled_marker(request.demo_request_id, request.customer_id,
+                                    request.demo_signature, request.demo_issued_at,
+                                    os.getenv("SECURITY_DEMO_ENABLED", "false"),
+                                    os.getenv("SECURITY_DEMO_SIGNING_KEY", ""))
+    if (demo_marker_supplied(request.demo_request_id, request.demo_signature) or
+            request.demo_issued_at is not None) and not demo_marker:
+        raise HTTPException(status_code=403, detail="Demo request not authorized")
     
     # Increment counter
     wire_transfer_counter.add(1, {"service": SERVICE_NAME})
@@ -309,7 +320,14 @@ async def initiate_wire_transfer(request: WireTransferRequest):
         "amount": request.amount,
         "currency": request.currency,
         "destination_bank": request.destination_bank_swift,
+        **({"demo_request_id": demo_marker} if demo_marker else {}),
     })
+    if demo_marker:
+        log.warning("Controlled demo authentication review started", extra={
+            "wire_transfer_id": wire_transfer_id,
+            "demo_request_id": demo_marker,
+            "demo_scenario": "bank-transfer",
+        })
     
     try:
         async with httpx.AsyncClient() as client:
@@ -321,15 +339,34 @@ async def initiate_wire_transfer(request: WireTransferRequest):
                 {
                     "wire_transfer_id": wire_transfer_id,
                     "customer_id": request.customer_id,
+                    **({"demo_request_id": demo_marker} if demo_marker else {}),
+                    **({"demo_signature": request.demo_signature} if demo_marker else {}),
+                    **({"demo_issued_at": request.demo_issued_at} if demo_marker else {}),
                 },
                 "auth-service",
                 "auth.verify_customer",
             )
+
+            if demo_marker and (auth_result.get("reason") != "demo_training_rejection" or
+                                auth_result.get("status") != "failed"):
+                log.error("Demo verification not confirmed; stopping transfer", extra={
+                    "wire_transfer_id": wire_transfer_id,
+                    "demo_request_id": demo_marker,
+                })
+                wire_transfer_failure_counter.add(1, {"reason": "demo_guard"})
+                return WireTransferResponse(
+                    wire_transfer_id=wire_transfer_id,
+                    status="REJECTED",
+                    message="Demo verification not confirmed",
+                    timestamp=datetime.now(timezone.utc).isoformat(),
+                    details={"reason": "demo_guard"},
+                )
             
             if auth_result.get("status") != "success":
                 log.warning("Auth verification failed", extra={
                     "wire_transfer_id": wire_transfer_id,
-                    "reason": auth_result.get("message"),
+                    "reason": auth_result.get("reason", "unknown"),
+                    **({"demo_request_id": demo_marker} if demo_marker else {}),
                 })
                 wire_transfer_failure_counter.add(1, {"reason": "auth_failed"})
                 return WireTransferResponse(
@@ -337,7 +374,7 @@ async def initiate_wire_transfer(request: WireTransferRequest):
                     status="REJECTED",
                     message="Authentication failed: " + auth_result.get("message", "Unknown"),
                     timestamp=datetime.now(timezone.utc).isoformat(),
-                    details={"reason": "auth_failed"},
+                    details={"reason": "demo_training_rejection" if demo_marker else "auth_failed"},
                 )
             
             # Step 2: Fraud detection
@@ -502,7 +539,7 @@ async def initiate_wire_transfer(request: WireTransferRequest):
         }, exc_info=True)
         wire_transfer_failure_counter.add(1, {"reason": "exception"})
         
-        raise HTTPException(status_code=500, detail=f"Wire transfer failed: {str(e)}")
+        raise HTTPException(status_code=500, detail="Wire transfer failed")
 
 
 if __name__ == "__main__":

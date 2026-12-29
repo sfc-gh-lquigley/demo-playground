@@ -5,6 +5,7 @@ const express = require('express');
 const pino = require('pino');
 const { trace, context, SpanStatusCode } = require('@opentelemetry/api');
 const { logs } = require('@opentelemetry/api-logs');
+const { isControlledDemo } = require('./demo_scenario');
 
 const app = express();
 const PORT = process.env.PORT || 8001;
@@ -51,7 +52,10 @@ app.get('/health', (req, res) => {
 
 // Auth verification endpoint
 app.post('/auth/verify', async (req, res) => {
-  const { wire_transfer_id, customer_id } = req.body;
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    return res.status(400).json({ status: 'error', message: 'Invalid request' });
+  }
+  const { wire_transfer_id, customer_id, demo_request_id } = req.body;
   
   const span = trace.getActiveSpan();
   if (span) {
@@ -70,26 +74,29 @@ app.post('/auth/verify', async (req, res) => {
     const latency = await simulateLatency();
     
     // Simulate MFA timeout failure
-    const mfaTimeout = Math.random() < MFA_TIMEOUT_RATE;
+    const controlled = isControlledDemo(req.body, process.env.SECURITY_DEMO_ENABLED,
+      process.env.SECURITY_DEMO_SIGNING_KEY);
+    const mfaTimeout = controlled || Math.random() < MFA_TIMEOUT_RATE;
     
     if (mfaTimeout) {
       logger.warn({
         wire_transfer_id,
-        customer_id,
-        reason: 'mfa_timeout',
-        msg: 'MFA verification timeout'
+        ...(controlled ? {} : { customer_id }),
+        reason: controlled ? 'demo_training_rejection' : 'mfa_timeout',
+        ...(controlled ? { demo_request_id } : {}),
+        msg: controlled ? 'Demo authentication verification rejected' : 'MFA verification timeout'
       });
       
       if (span) {
-        span.setStatus({ code: SpanStatusCode.ERROR, message: 'MFA timeout' });
-        span.setAttribute('auth.mfa_status', 'timeout');
+        span.setStatus({ code: SpanStatusCode.ERROR, message: controlled ? 'Demo verification rejected' : 'MFA timeout' });
+        span.setAttribute('auth.mfa_status', controlled ? 'rejected' : 'timeout');
       }
       
       return res.status(200).json({
         status: 'failed',
-        message: 'MFA verification timeout',
+        message: controlled ? 'Demo verification rejected' : 'MFA verification timeout',
         wire_transfer_id,
-        reason: 'mfa_timeout'
+        reason: controlled ? 'demo_training_rejection' : 'mfa_timeout'
       });
     }
     

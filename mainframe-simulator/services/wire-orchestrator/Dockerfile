@@ -5,7 +5,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py netfault.py ./
+COPY app.py netfault.py demo_scenario.py ./
 
 EXPOSE 8000
 

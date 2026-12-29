@@ -6,7 +6,7 @@ contains two independent projects:
 | Project | Contents | Status |
 | --- | --- | --- |
 | [mainframe-simulator](mainframe-simulator/README.md) | Banking wire-transfer services, simulated mainframe, network simulator, traffic generator, CMDB reference data and deployment scripts | Source and examples committed; deployment scripts contain account-specific settings and need review before reuse |
-| [security-sim](security-sim/README.md) | Deterministic, offline security evidence and correlated synthetic findings for banking and otel-demo | Offline only; not a live Falcon integration or deployment |
+| [security-sim](security-sim/README.md) | Offline fixtures and a dedicated ECS scenario coordinator for banking and otel-demo | ECS service deployed but paused; findings routing and application-to-finding joins remain unverified, not a real Falcon integration |
 
 Start in the project directory when using its relative-path commands:
 

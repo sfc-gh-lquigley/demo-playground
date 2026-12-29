@@ -32,10 +32,20 @@ of this repository.
 6. Restore otel-demo separately from its actual deployment repository; this
    demo-playground repository does not contain the EKS cluster manifests, ingress
    configuration or Observe agent configuration for that application.
-7. Generate the offline security dataset with
-   [security-sim](security-sim). Follow its README to set up a synthetic-event
-   datastream and verify event-to-evidence links. There is no deployed Falcon
-   sensor, active attack generator, or automatic ingestion in this repo.
+7. Restore the standalone ECS simulator from [security-sim](security-sim),
+   supplying new-account subnet and security-group IDs. It deploys paused and
+   dry-run by default. Follow its README to set up a synthetic-event source and
+   verify evidence links. The client-IP ingress configuration is recorded in
+   [security-sim/INGRESS.md](security-sim/INGRESS.md). There is no Falcon sensor
+   or automatic Observe dataset provisioning in this repo.
+   The controlled banking path currently requires deploying the reviewed auth
+   and orchestrator images with `SECURITY_DEMO_ENABLED=true` using
+   [security-sim/deploy_banking_evidence.py](security-sim/deploy_banking_evidence.py).
+   Create a shared signing key in Secrets Manager and inject its ARN into
+   both banking task definitions and the security coordinator. Do not include
+   the key in the repo or in plaintext task-definition environment variables.
+   Replace plaintext legacy banking task-definition tokens with ECS secrets
+   when rotating them; the rollout helper does not change that existing setup.
 
 ## Before relying on GitHub as a backup
 
