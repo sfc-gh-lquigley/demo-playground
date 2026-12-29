@@ -55,13 +55,14 @@ public class AccountController {
         double amount = ((Number) request.get("amount")).doubleValue();
         
         Span span = Span.current();
+        String traceId = span.getSpanContext().getTraceId();
         span.setAttribute("wire.transfer_id", wireTransferId);
         span.setAttribute("customer.id", customerId);
         span.setAttribute("account.number", accountNumber);
         span.setAttribute("requested.amount", amount);
         
-        log.info("Balance check started: wire_transfer_id={} customer_id={} account={} amount={}",
-                wireTransferId, customerId, accountNumber, amount);
+        log.info("Balance check started: trace_id={} wire_transfer_id={} customer_id={} account={} amount={}",
+                traceId, wireTransferId, customerId, accountNumber, amount);
         
         // Check Redis cache first
         String cacheKey = "balance:" + accountNumber;
@@ -73,12 +74,12 @@ public class AccountController {
         if (cacheHit) {
             balance = Double.parseDouble(cachedBalance);
             span.setAttribute("cache.hit", true);
-            log.info("Cache hit: wire_transfer_id={} account={} balance={}",
-                    wireTransferId, accountNumber, balance);
+            log.info("Cache hit: trace_id={} wire_transfer_id={} account={} balance={}",
+                    traceId, wireTransferId, accountNumber, balance);
         } else {
             span.setAttribute("cache.hit", false);
-            log.info("Cache miss - calling mainframe: wire_transfer_id={} account={}",
-                    wireTransferId, accountNumber);
+            log.info("Cache miss - calling mainframe: trace_id={} wire_transfer_id={} account={}",
+                    traceId, wireTransferId, accountNumber);
             
             // Call mainframe
             Span mainframeSpan = tracer.spanBuilder("mainframe-api")
@@ -112,8 +113,8 @@ public class AccountController {
                     redisTemplate.opsForValue().set(cacheKey, String.valueOf(balance),
                             redisCacheTtl, TimeUnit.SECONDS);
                     
-                    log.info("Mainframe query successful: wire_transfer_id={} balance={}",
-                            wireTransferId, balance);
+                    log.info("Mainframe query successful: trace_id={} wire_transfer_id={} balance={}",
+                            traceId, wireTransferId, balance);
                     mainframeSpan.setStatus(StatusCode.OK);
                 } else {
                     log.error("Mainframe query failed: wire_transfer_id={} error={}",
@@ -161,8 +162,8 @@ public class AccountController {
             );
         }
         
-        log.info("Sufficient funds: wire_transfer_id={} balance={} requested={}",
-                wireTransferId, balance, amount);
+        log.info("Sufficient funds: trace_id={} wire_transfer_id={} balance={} requested={}",
+                traceId, wireTransferId, balance, amount);
         span.setAttribute("funds.status", "sufficient");
         span.setStatus(StatusCode.OK);
         

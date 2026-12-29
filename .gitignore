@@ -61,6 +61,8 @@ go.sum
 .terraform.lock.hcl
 *.tfvars
 !terraform.tfvars.example
+*.tf.backup
+*.tf.bak*
 
 # Logs
 *.log

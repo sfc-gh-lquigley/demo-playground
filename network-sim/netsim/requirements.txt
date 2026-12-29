@@ -1,0 +1,7 @@
+pysnmp==4.4.12
+pyasn1==0.4.8
+PyYAML==6.0.2
+boto3==1.35.99
+tzdata==2024.2
+opentelemetry-sdk==1.29.0
+opentelemetry-exporter-otlp-proto-http==1.29.0

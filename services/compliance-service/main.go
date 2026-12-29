@@ -8,6 +8,7 @@ import (
 	"math/rand"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -85,14 +86,28 @@ func initTracer() func() {
 	if otelEndpoint == "" {
 		otelEndpoint = "http://localhost:4318"
 	}
+	// Strip http:// or https:// prefix for WithEndpoint (it expects just host:port)
+	otelEndpoint = strings.TrimPrefix(otelEndpoint, "https://")
+	otelEndpoint = strings.TrimPrefix(otelEndpoint, "http://")
+	// Split host and path - WithEndpoint expects ONLY host:port, path goes to WithURLPath
+	parts := strings.SplitN(otelEndpoint, "/", 2)
+	otelHost := parts[0]
+	otelPath := "/v2/otel/v1/traces"
+	if len(parts) > 1 {
+		otelPath = "/" + parts[1] + "/v1/traces"
+	}
 	
 	deploymentEnv := os.Getenv("DEPLOYMENT_ENVIRONMENT")
 	if deploymentEnv == "" {
 		deploymentEnv = "wellsfargo-demo-prod"
 	}
 	
+	// Get Observe token for authentication
+	observeToken := os.Getenv("OBSERVE_TOKEN")
+	
 	// Create resource
 	res, err := resource.New(ctx,
+		resource.WithFromEnv(),
 		resource.WithAttributes(
 			semconv.ServiceName(serviceName),
 			semconv.ServiceNamespace(serviceNamespace),
@@ -104,11 +119,23 @@ func initTracer() func() {
 		log.Fatalf("Failed to create resource: %v", err)
 	}
 	
-	// Create OTLP HTTP exporter
-	exporter, err := otlptracehttp.New(ctx,
-		otlptracehttp.WithEndpoint(otelEndpoint+"/v1/traces"),
-		otlptracehttp.WithInsecure(),
-	)
+	// Create OTLP HTTP exporter with authentication headers
+	exporterOpts := []otlptracehttp.Option{
+		otlptracehttp.WithEndpoint(otelHost),
+		otlptracehttp.WithURLPath(otelPath),
+	}
+	if observeToken != "" {
+		exporterOpts = append(exporterOpts, otlptracehttp.WithHeaders(map[string]string{
+			"Authorization":           "Bearer " + observeToken,
+			"x-observe-target-package": "Tracing",
+		}))
+	} else {
+		exporterOpts = append(exporterOpts, otlptracehttp.WithHeaders(map[string]string{
+			"x-observe-target-package": "Tracing",
+		}))
+	}
+	
+	exporter, err := otlptracehttp.New(ctx, exporterOpts...)
 	if err != nil {
 		log.Fatalf("Failed to create OTLP exporter: %v", err)
 	}

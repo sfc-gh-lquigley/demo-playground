@@ -6,7 +6,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app.py .
-COPY ../shared_otel.py .
+COPY shared_otel.py .
 
 EXPOSE 8006
 

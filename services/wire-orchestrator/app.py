@@ -39,6 +39,8 @@ from opentelemetry.trace import StatusCode, SpanKind
 from kafka import KafkaProducer
 import json
 
+import netfault
+
 
 # Configuration
 OTEL_ENDPOINT = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318")
@@ -246,6 +248,20 @@ async def lifespan(app: FastAPI):
 
 # FastAPI app
 app = FastAPI(title="Wire Transfer Orchestrator", version="1.0.0", lifespan=lifespan)
+
+
+# Simulated network impact (network-sim): registered before instrumentation so the
+# delay lands inside the server span.
+@app.middleware("http")
+async def network_fault(request: Request, call_next):
+    if request.url.path != "/health":
+        delay = netfault.host_delay_seconds()
+        if delay:
+            await asyncio.sleep(delay)
+        if netfault.host_should_fail():
+            return JSONResponse(status_code=503, content={"error": "upstream connection reset"})
+    return await call_next(request)
+
 
 # Instrument FastAPI
 FastAPIInstrumentor.instrument_app(app)

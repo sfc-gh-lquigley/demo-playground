@@ -39,6 +39,10 @@ variable "observe_token" {
 }
 
 # VPC
+# VPC resources commented out - using existing VPC vpc-05a63447b0091c079
+# See existing_vpc.tf for data sources
+
+/*
 resource "aws_vpc" "main" {
   cidr_block           = "10.0.0.0/16"
   enable_dns_hostnames = true
@@ -53,7 +57,7 @@ resource "aws_vpc" "main" {
 # Public Subnet (for ALB)
 resource "aws_subnet" "public" {
   count                   = 2
-  vpc_id                  = aws_vpc.main.id
+  vpc_id                  = data.aws_vpc.existing.id
   cidr_block              = "10.0.${count.index}.0/24"
   availability_zone       = data.aws_availability_zones.available.names[count.index]
   map_public_ip_on_launch = true
@@ -67,7 +71,7 @@ resource "aws_subnet" "public" {
 # Private Subnet (for ECS, MSK, Redis)
 resource "aws_subnet" "private" {
   count             = 2
-  vpc_id            = aws_vpc.main.id
+  vpc_id            = data.aws_vpc.existing.id
   cidr_block        = "10.0.${count.index + 10}.0/24"
   availability_zone = data.aws_availability_zones.available.names[count.index]
   
@@ -83,7 +87,7 @@ data "aws_availability_zones" "available" {
 
 # Internet Gateway
 resource "aws_internet_gateway" "main" {
-  vpc_id = aws_vpc.main.id
+  vpc_id = data.aws_vpc.existing.id
   
   tags = {
     Name        = "wire-transfer-igw"
@@ -103,7 +107,7 @@ resource "aws_eip" "nat" {
 
 resource "aws_nat_gateway" "main" {
   allocation_id = aws_eip.nat.id
-  subnet_id     = aws_subnet.public[0].id
+  subnet_id     = tolist(data.aws_subnets.existing.ids)[0]
   
   tags = {
     Name        = "wire-transfer-nat"
@@ -113,7 +117,7 @@ resource "aws_nat_gateway" "main" {
 
 # Route Tables
 resource "aws_route_table" "public" {
-  vpc_id = aws_vpc.main.id
+  vpc_id = data.aws_vpc.existing.id
   
   route {
     cidr_block = "0.0.0.0/0"
@@ -127,7 +131,7 @@ resource "aws_route_table" "public" {
 }
 
 resource "aws_route_table" "private" {
-  vpc_id = aws_vpc.main.id
+  vpc_id = data.aws_vpc.existing.id
   
   route {
     cidr_block     = "0.0.0.0/0"
@@ -143,13 +147,13 @@ resource "aws_route_table" "private" {
 # Route Table Associations
 resource "aws_route_table_association" "public" {
   count          = 2
-  subnet_id      = aws_subnet.public[count.index].id
+  subnet_id      = tolist(data.aws_subnets.existing.ids)[count.index]
   route_table_id = aws_route_table.public.id
 }
 
 resource "aws_route_table_association" "private" {
   count          = 2
-  subnet_id      = aws_subnet.private[count.index].id
+  subnet_id      = tolist(data.aws_subnets.existing.ids)[count.index]
   route_table_id = aws_route_table.private.id
 }
 
@@ -157,7 +161,7 @@ resource "aws_route_table_association" "private" {
 resource "aws_security_group" "ecs_tasks" {
   name        = "wire-transfer-ecs-tasks"
   description = "Allow inbound traffic for ECS tasks"
-  vpc_id      = aws_vpc.main.id
+  vpc_id      = data.aws_vpc.existing.id
   
   ingress {
     from_port   = 0
@@ -178,6 +182,7 @@ resource "aws_security_group" "ecs_tasks" {
     Environment = var.environment
   }
 }
+*/
 
 # ECS Cluster
 resource "aws_ecs_cluster" "main" {
@@ -244,19 +249,19 @@ resource "aws_ecr_repository" "services" {
 # ElastiCache Redis
 resource "aws_elasticache_subnet_group" "main" {
   name       = "wire-transfer-redis-subnet"
-  subnet_ids = aws_subnet.private[*].id
+  subnet_ids = data.aws_subnets.existing.ids
 }
 
 resource "aws_security_group" "redis" {
   name        = "wire-transfer-redis"
   description = "Allow Redis traffic"
-  vpc_id      = aws_vpc.main.id
+  vpc_id      = data.aws_vpc.existing.id
   
   ingress {
     from_port       = 6379
     to_port         = 6379
     protocol        = "tcp"
-    security_groups = [aws_security_group.ecs_tasks.id]
+    security_groups = [aws_security_group.ecs_tasks_existing_vpc.id]
   }
   
   tags = {
@@ -283,12 +288,12 @@ resource "aws_elasticache_cluster" "redis" {
 # MSK (Managed Streaming for Kafka)
 resource "aws_msk_cluster" "main" {
   cluster_name           = "wire-transfer-kafka"
-  kafka_version          = "3.5.1"
+  kafka_version          = "3.6.0"
   number_of_broker_nodes = 2
   
   broker_node_group_info {
     instance_type  = "kafka.t3.small"
-    client_subnets = aws_subnet.private[*].id
+    client_subnets = data.aws_subnets.existing.ids
     
     security_groups = [aws_security_group.msk.id]
     
@@ -307,13 +312,13 @@ resource "aws_msk_cluster" "main" {
 resource "aws_security_group" "msk" {
   name        = "wire-transfer-msk"
   description = "Allow Kafka traffic"
-  vpc_id      = aws_vpc.main.id
+  vpc_id      = data.aws_vpc.existing.id
   
   ingress {
     from_port       = 9092
     to_port         = 9092
     protocol        = "tcp"
-    security_groups = [aws_security_group.ecs_tasks.id]
+    security_groups = [aws_security_group.ecs_tasks_existing_vpc.id]
   }
   
   tags = {
@@ -323,7 +328,7 @@ resource "aws_security_group" "msk" {
 
 # Outputs
 output "vpc_id" {
-  value = aws_vpc.main.id
+  value = data.aws_vpc.existing.id
 }
 
 output "ecs_cluster_name" {

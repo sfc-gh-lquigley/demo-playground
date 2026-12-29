@@ -83,6 +83,7 @@ services:
       - DEPLOYMENT_ENVIRONMENT=banking-demo-prod
       - SERVICE_NAMESPACE=wire-transfer
       - OBSERVE_TOKEN=${OBSERVE_TOKEN}
+      - CLOUD_PLATFORM=gcp_kubernetes_engine
       - AUTH_SERVICE_URL=http://auth-service:8001
       - FRAUD_SERVICE_URL=http://fraud-service:8002
       - COMPLIANCE_SERVICE_URL=http://compliance-service:8003
@@ -109,6 +110,7 @@ services:
       - DEPLOYMENT_ENVIRONMENT=banking-demo-prod
       - SERVICE_NAMESPACE=wire-transfer
       - OBSERVE_TOKEN=${OBSERVE_TOKEN}
+      - CLOUD_PLATFORM=aws_ec2
     depends_on:
       - otel-collector
     networks:
@@ -126,6 +128,7 @@ services:
       - DEPLOYMENT_ENVIRONMENT=banking-demo-prod
       - SERVICE_NAMESPACE=wire-transfer
       - OBSERVE_TOKEN=${OBSERVE_TOKEN}
+      - CLOUD_PLATFORM=gcp_compute_engine
     depends_on:
       - otel-collector
     networks:
@@ -143,6 +146,7 @@ services:
       - DEPLOYMENT_ENVIRONMENT=banking-demo-prod
       - SERVICE_NAMESPACE=wire-transfer
       - OBSERVE_TOKEN=${OBSERVE_TOKEN}
+      - CLOUD_PLATFORM=aws_lambda
     depends_on:
       - otel-collector
     networks:
@@ -158,12 +162,22 @@ services:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
       - OTEL_SERVICE_NAME=account-service
       - SERVICE_NAMESPACE=wire-transfer
+      - DEPLOYMENT_ENVIRONMENT=banking-demo-prod
+      - OTEL_RESOURCE_ATTRIBUTES=cloud.platform=on_prem
       - OBSERVE_TOKEN=${OBSERVE_TOKEN}
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - MAINFRAME_URL=http://mainframe-api:8005
       # Suppress WebClient HTTP client instrumentation since we manually instrument mainframe calls
       - OTEL_INSTRUMENTATION_REACTOR_NETTY_ENABLED=false
+      # Enable logs export with trace context injection
+      - OTEL_LOGS_EXPORTER=otlp
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+      - OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://otel-collector:4317
+      - OTEL_INSTRUMENTATION_LOGBACK_APPENDER_ENABLED=true
+      - OTEL_INSTRUMENTATION_LOGBACK_MDC_ADD_BAGGAGE=true
+      # Enable experimental log attributes
+      - OTEL_INSTRUMENTATION_LOGBACK_EXPERIMENTAL_LOG_ATTRIBUTES=true
     depends_on:
       - otel-collector
       - redis
@@ -171,12 +185,16 @@ services:
     networks:
       - wire-transfer-net
 
-  # Mainframe API (NO OTel)
+  # Mainframe API (separate log ingestion path)
+  # Logs sent directly to Observe HTTP endpoint (simulates FluentBit/Splunk forwarder)
   mainframe-api:
     build: ./services/mainframe-api
     container_name: mainframe-api
     ports:
       - "8005:8005"
+    environment:
+      - DEPLOYMENT_ENVIRONMENT=banking-demo-prod
+      - OBSERVE_MAINFRAME_TOKEN=${OBSERVE_MAINFRAME_TOKEN:-}
     networks:
       - wire-transfer-net
 
@@ -192,6 +210,7 @@ services:
       - DEPLOYMENT_ENVIRONMENT=banking-demo-prod
       - SERVICE_NAMESPACE=wire-transfer
       - OBSERVE_TOKEN=${OBSERVE_TOKEN}
+      - CLOUD_PLATFORM=azure_aks
     depends_on:
       - otel-collector
     networks:

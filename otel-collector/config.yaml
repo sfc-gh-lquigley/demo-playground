@@ -39,6 +39,7 @@ exporters:
     endpoint: https://${OBSERVE_CUSTOMER_ID}.collect.observeinc.com/v2/otel
     headers:
       authorization: "Bearer ${OBSERVE_TOKEN}"
+      x-observe-target-package: "Host Explorer"
     compression: zstd
     retry_on_failure:
       enabled: true
@@ -50,6 +51,7 @@ exporters:
     endpoint: https://${OBSERVE_CUSTOMER_ID}.collect.observeinc.com/v2/otel
     headers:
       authorization: "Bearer ${OBSERVE_TOKEN}"
+      x-observe-target-package: "Metrics"
     compression: zstd
     retry_on_failure:
       enabled: true

@@ -1,0 +1,275 @@
+# Network telemetry collector for the wire-transfer demo.
+# One snmp/<device> receiver (polling + traps) and one netflow/<device> receiver
+# per simulated device. Every device has its own ports, so a per-device resource
+# processor can stamp device identity (packets all arrive from localhost).
+
+receivers:
+  # Host metrics from hostsim (same container task, localhost only)
+  otlp:
+    protocols:
+      http:
+        endpoint: 127.0.0.1:4318
+  snmp/sw-usw2-a:
+    endpoint: udp://127.0.0.1:1161
+    collection_interval: 30s
+    attributes: &if_attributes
+      interface.name:
+        oid: "1.3.6.1.2.1.31.1.1.1.1"          # ifName
+        description: Interface name
+      direction:
+        enum: [receive, transmit]
+        description: Traffic direction
+    metrics: &if_metrics
+      network.interface.io:
+        unit: By
+        description: Interface octets (ifHCIn/OutOctets)
+        sum: {aggregation: cumulative, monotonic: true, value_type: int}
+        column_oids:
+          - oid: "1.3.6.1.2.1.31.1.1.1.6"
+            attributes: [{name: interface.name}, {name: direction, value: receive}]
+          - oid: "1.3.6.1.2.1.31.1.1.1.10"
+            attributes: [{name: interface.name}, {name: direction, value: transmit}]
+      network.interface.errors:
+        unit: "{packet}"
+        description: Inbound packets with errors (ifInErrors)
+        sum: {aggregation: cumulative, monotonic: true, value_type: int}
+        column_oids:
+          - oid: "1.3.6.1.2.1.2.2.1.14"
+            attributes: [{name: interface.name}]
+      network.interface.discards:
+        unit: "{packet}"
+        description: Inbound packets discarded (ifInDiscards)
+        sum: {aggregation: cumulative, monotonic: true, value_type: int}
+        column_oids:
+          - oid: "1.3.6.1.2.1.2.2.1.13"
+            attributes: [{name: interface.name}]
+      network.interface.oper_status:
+        unit: "1"
+        description: ifOperStatus (1=up, 2=down)
+        gauge: {value_type: int}
+        column_oids:
+          - oid: "1.3.6.1.2.1.2.2.1.8"
+            attributes: [{name: interface.name}]
+      network.interface.speed:
+        unit: "Mbit/s"
+        description: Interface speed (ifHighSpeed)
+        gauge: {value_type: int}
+        column_oids:
+          - oid: "1.3.6.1.2.1.31.1.1.1.15"
+            attributes: [{name: interface.name}]
+      network.device.uptime:
+        unit: "cs"
+        description: sysUpTime in hundredths of a second
+        gauge: {value_type: int}
+        scalar_oids:
+          - oid: "1.3.6.1.2.1.1.3.0"
+    traps:
+      versions: [v2c]
+      communities: [public]
+      listen_address: 127.0.0.1:1621
+  snmp/sw-use1-b:
+    endpoint: udp://127.0.0.1:1162
+    collection_interval: 30s
+    attributes: *if_attributes
+    metrics: *if_metrics
+    traps: {versions: [v2c], communities: [public], listen_address: 127.0.0.1:1622}
+  snmp/wan-rtr-usw2:
+    endpoint: udp://127.0.0.1:1163
+    collection_interval: 30s
+    attributes: &router_attributes
+      interface.name:
+        oid: "1.3.6.1.2.1.31.1.1.1.1"
+        description: Interface name
+      direction:
+        enum: [receive, transmit]
+        description: Traffic direction
+      bgp.peer:
+        indexed_value_prefix: "peer"
+        description: BGP neighbor (index is the peer address)
+      ipsla.probe:
+        indexed_value_prefix: "probe"
+        description: IP SLA probe entry (probe 1 targets the mainframe 10.50.0.10)
+    metrics: &router_metrics
+      network.interface.io:
+        unit: By
+        description: Interface octets (ifHCIn/OutOctets)
+        sum: {aggregation: cumulative, monotonic: true, value_type: int}
+        column_oids:
+          - oid: "1.3.6.1.2.1.31.1.1.1.6"
+            attributes: [{name: interface.name}, {name: direction, value: receive}]
+          - oid: "1.3.6.1.2.1.31.1.1.1.10"
+            attributes: [{name: interface.name}, {name: direction, value: transmit}]
+      network.interface.errors:
+        unit: "{packet}"
+        description: Inbound packets with errors (ifInErrors)
+        sum: {aggregation: cumulative, monotonic: true, value_type: int}
+        column_oids:
+          - oid: "1.3.6.1.2.1.2.2.1.14"
+            attributes: [{name: interface.name}]
+      network.interface.discards:
+        unit: "{packet}"
+        description: Inbound packets discarded (ifInDiscards)
+        sum: {aggregation: cumulative, monotonic: true, value_type: int}
+        column_oids:
+          - oid: "1.3.6.1.2.1.2.2.1.13"
+            attributes: [{name: interface.name}]
+      network.interface.oper_status:
+        unit: "1"
+        description: ifOperStatus (1=up, 2=down)
+        gauge: {value_type: int}
+        column_oids:
+          - oid: "1.3.6.1.2.1.2.2.1.8"
+            attributes: [{name: interface.name}]
+      network.interface.speed:
+        unit: "Mbit/s"
+        description: Interface speed (ifHighSpeed)
+        gauge: {value_type: int}
+        column_oids:
+          - oid: "1.3.6.1.2.1.31.1.1.1.15"
+            attributes: [{name: interface.name}]
+      network.device.uptime:
+        unit: "cs"
+        description: sysUpTime in hundredths of a second
+        gauge: {value_type: int}
+        scalar_oids:
+          - oid: "1.3.6.1.2.1.1.3.0"
+      network.bgp.peer.state:
+        unit: "1"
+        description: bgpPeerState (6=established, 1=idle)
+        gauge: {value_type: int}
+        column_oids:
+          - oid: "1.3.6.1.2.1.15.3.1.2"
+            attributes: [{name: bgp.peer}]
+      network.ipsla.rtt:
+        unit: ms
+        description: IP SLA latest round-trip time to the mainframe DC
+        gauge: {value_type: int}
+        column_oids:
+          - oid: "1.3.6.1.4.1.9.9.42.1.2.10.1.1"
+            attributes: [{name: ipsla.probe}]
+      network.ipsla.jitter:
+        unit: ms
+        description: IP SLA latest average jitter to the mainframe DC
+        gauge: {value_type: int}
+        column_oids:
+          - oid: "1.3.6.1.4.1.9.9.42.1.5.2.1.46"
+            attributes: [{name: ipsla.probe}]
+    traps: {versions: [v2c], communities: [public], listen_address: 127.0.0.1:1623}
+  snmp/wan-rtr-use1:
+    endpoint: udp://127.0.0.1:1164
+    collection_interval: 30s
+    attributes: *router_attributes
+    metrics: *router_metrics
+    traps: {versions: [v2c], communities: [public], listen_address: 127.0.0.1:1624}
+  snmp/core-dc-sw-01:
+    endpoint: udp://127.0.0.1:1165
+    collection_interval: 30s
+    attributes: *if_attributes
+    metrics: *if_metrics
+    traps: {versions: [v2c], communities: [public], listen_address: 127.0.0.1:1625}
+
+  netflow/sw-usw2-a: {scheme: netflow, hostname: 127.0.0.1, port: 2055}
+  netflow/sw-use1-b: {scheme: netflow, hostname: 127.0.0.1, port: 2056}
+  netflow/wan-rtr-usw2: {scheme: netflow, hostname: 127.0.0.1, port: 2057}
+  netflow/wan-rtr-use1: {scheme: netflow, hostname: 127.0.0.1, port: 2058}
+
+processors:
+  batch:
+    timeout: 10s
+  resource/common:
+    attributes:
+      - {key: service.namespace, value: wire-transfer-network, action: upsert}
+      - {key: deployment.environment, value: "${env:DEPLOYMENT_ENVIRONMENT}", action: upsert}
+  resource/sw-usw2-a:
+    attributes:
+      - {key: network.device.name, value: sw-usw2-a, action: upsert}
+      - {key: network.device.ip, value: 10.10.0.2, action: upsert}
+      - {key: network.device.role, value: tor-switch, action: upsert}
+  resource/sw-use1-b:
+    attributes:
+      - {key: network.device.name, value: sw-use1-b, action: upsert}
+      - {key: network.device.ip, value: 10.20.0.2, action: upsert}
+      - {key: network.device.role, value: tor-switch, action: upsert}
+  resource/wan-rtr-usw2:
+    attributes:
+      - {key: network.device.name, value: wan-rtr-usw2, action: upsert}
+      - {key: network.device.ip, value: 10.10.0.1, action: upsert}
+      - {key: network.device.role, value: wan-router, action: upsert}
+  resource/wan-rtr-use1:
+    attributes:
+      - {key: network.device.name, value: wan-rtr-use1, action: upsert}
+      - {key: network.device.ip, value: 10.20.0.1, action: upsert}
+      - {key: network.device.role, value: wan-router, action: upsert}
+  resource/core-dc-sw-01:
+    attributes:
+      - {key: network.device.name, value: core-dc-sw-01, action: upsert}
+      - {key: network.device.ip, value: 10.50.0.2, action: upsert}
+      - {key: network.device.role, value: dc-core-switch, action: upsert}
+
+exporters:
+  debug:
+    verbosity: "${env:DEBUG_VERBOSITY}"
+  otlphttp/metrics:
+    endpoint: https://${env:OBSERVE_CUSTOMER_ID}.collect.observeinc.com/v2/otel
+    headers:
+      authorization: "Bearer ${env:OBSERVE_TOKEN}"
+      x-observe-target-package: "Metrics"
+    compression: zstd
+  otlphttp/logs:
+    endpoint: https://${env:OBSERVE_CUSTOMER_ID}.collect.observeinc.com/v2/otel
+    headers:
+      authorization: "Bearer ${env:OBSERVE_TOKEN}"
+      x-observe-target-package: "Host Explorer"
+    compression: zstd
+
+service:
+  pipelines:
+    metrics/hosts:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: ["${env:METRICS_EXPORTER}"]
+    metrics/sw-usw2-a:
+      receivers: [snmp/sw-usw2-a]
+      processors: [resource/sw-usw2-a, resource/common, batch]
+      exporters: ["${env:METRICS_EXPORTER}"]
+    metrics/sw-use1-b:
+      receivers: [snmp/sw-use1-b]
+      processors: [resource/sw-use1-b, resource/common, batch]
+      exporters: ["${env:METRICS_EXPORTER}"]
+    metrics/wan-rtr-usw2:
+      receivers: [snmp/wan-rtr-usw2]
+      processors: [resource/wan-rtr-usw2, resource/common, batch]
+      exporters: ["${env:METRICS_EXPORTER}"]
+    metrics/wan-rtr-use1:
+      receivers: [snmp/wan-rtr-use1]
+      processors: [resource/wan-rtr-use1, resource/common, batch]
+      exporters: ["${env:METRICS_EXPORTER}"]
+    metrics/core-dc-sw-01:
+      receivers: [snmp/core-dc-sw-01]
+      processors: [resource/core-dc-sw-01, resource/common, batch]
+      exporters: ["${env:METRICS_EXPORTER}"]
+
+    logs/sw-usw2-a:
+      receivers: [snmp/sw-usw2-a, netflow/sw-usw2-a]
+      processors: [resource/sw-usw2-a, resource/common, batch]
+      exporters: ["${env:LOGS_EXPORTER}"]
+    logs/sw-use1-b:
+      receivers: [snmp/sw-use1-b, netflow/sw-use1-b]
+      processors: [resource/sw-use1-b, resource/common, batch]
+      exporters: ["${env:LOGS_EXPORTER}"]
+    logs/wan-rtr-usw2:
+      receivers: [snmp/wan-rtr-usw2, netflow/wan-rtr-usw2]
+      processors: [resource/wan-rtr-usw2, resource/common, batch]
+      exporters: ["${env:LOGS_EXPORTER}"]
+    logs/wan-rtr-use1:
+      receivers: [snmp/wan-rtr-use1, netflow/wan-rtr-use1]
+      processors: [resource/wan-rtr-use1, resource/common, batch]
+      exporters: ["${env:LOGS_EXPORTER}"]
+    logs/core-dc-sw-01:
+      receivers: [snmp/core-dc-sw-01]
+      processors: [resource/core-dc-sw-01, resource/common, batch]
+      exporters: ["${env:LOGS_EXPORTER}"]
+
+  telemetry:
+    logs:
+      level: info

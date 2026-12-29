@@ -1,0 +1,102 @@
+# Simulated network for the wire-transfer demo.
+# Device telemetry carries only device identity (name, mgmt IP, interface).
+# The "connects_to" links are NOT emitted on telemetry; they exist here so the
+# simulator can route flows/faults and to seed a later ServiceNow CMDB import.
+
+devices:
+  - name: sw-usw2-a
+    role: tor-switch
+    region: us-west-2
+    mgmt_ip: 10.10.0.2
+    snmp_port: 1161
+    trap_port: 1621
+    netflow_port: 2055
+    descr: "Cisco IOS XE Software, Catalyst 9300 (sim)"
+    interfaces:
+      - {index: 11, name: Gi1/0/11, speed_mbps: 10000, connects_to: 10.10.1.11, base_mbps: 900}
+      - {index: 12, name: Gi1/0/12, speed_mbps: 10000, connects_to: 10.10.1.12, base_mbps: 600}
+      - {index: 48, name: Gi1/0/48, speed_mbps: 1000, connects_to: oob-console, base_mbps: 1, oob: true}
+      - {index: 49, name: Te1/1/1, speed_mbps: 40000, connects_to: wan-rtr-usw2, base_mbps: 1400}
+
+  - name: sw-use1-b
+    role: tor-switch
+    region: us-east-1
+    mgmt_ip: 10.20.0.2
+    snmp_port: 1162
+    trap_port: 1622
+    netflow_port: 2056
+    descr: "Cisco IOS XE Software, Catalyst 9300 (sim)"
+    interfaces:
+      - {index: 13, name: Gi1/0/13, speed_mbps: 10000, connects_to: 10.20.1.13, base_mbps: 700}
+      - {index: 14, name: Gi1/0/14, speed_mbps: 10000, connects_to: 10.20.1.14, base_mbps: 150}
+      - {index: 48, name: Gi1/0/48, speed_mbps: 1000, connects_to: oob-console, base_mbps: 1, oob: true}
+      - {index: 49, name: Te1/1/1, speed_mbps: 40000, connects_to: wan-rtr-use1, base_mbps: 850}
+
+  - name: wan-rtr-usw2
+    role: wan-router
+    region: us-west-2
+    mgmt_ip: 10.10.0.1
+    snmp_port: 1163
+    trap_port: 1623
+    netflow_port: 2057
+    descr: "Cisco IOS XE Software, ASR 1001-X (sim) - Direct Connect A"
+    bgp_peer: 10.50.0.1
+    sla_target: 10.50.0.10
+    sla_base_rtt_ms: 18
+    interfaces:
+      - {index: 1, name: Te0/0/0, speed_mbps: 10000, connects_to: sw-usw2-a, base_mbps: 1400}
+      - {index: 2, name: Te0/0/1, speed_mbps: 10000, connects_to: dx-circuit-a, base_mbps: 300}
+
+  - name: wan-rtr-use1
+    role: wan-router
+    region: us-east-1
+    mgmt_ip: 10.20.0.1
+    snmp_port: 1164
+    trap_port: 1624
+    netflow_port: 2058
+    descr: "Cisco IOS XE Software, ASR 1001-X (sim) - Direct Connect B"
+    bgp_peer: 10.50.0.1
+    sla_target: 10.50.0.10
+    sla_base_rtt_ms: 9
+    interfaces:
+      - {index: 1, name: Te0/0/0, speed_mbps: 10000, connects_to: sw-use1-b, base_mbps: 850}
+      - {index: 2, name: Te0/0/1, speed_mbps: 10000, connects_to: dx-circuit-b, base_mbps: 650}
+
+  - name: core-dc-sw-01
+    role: dc-core-switch
+    region: on-prem-dc1
+    mgmt_ip: 10.50.0.2
+    snmp_port: 1165
+    trap_port: 1625
+    descr: "Cisco NX-OS, Nexus 9300 (sim)"
+    interfaces:
+      - {index: 10, name: Eth1/10, speed_mbps: 10000, connects_to: 10.50.0.10, base_mbps: 500}
+      - {index: 1, name: Eth1/1, speed_mbps: 10000, connects_to: dx-circuit-a, base_mbps: 300}
+      - {index: 2, name: Eth1/2, speed_mbps: 10000, connects_to: dx-circuit-b, base_mbps: 650}
+      - {index: 48, name: Eth1/48, speed_mbps: 1000, connects_to: oob-console, base_mbps: 1, oob: true}
+
+# Simulated application hosts (match host.name / host.ip on the app telemetry).
+# hostsim.py emits OTel hostmetrics-style CPU, memory and filesystem metrics
+# for each; healthy behavior only, with a business-hours load curve (ET).
+hosts:
+  - {name: wt-app-01, ip: 10.10.1.11, region: us-west-2, os: linux, arch: amd64, cpus: 8, mem_gb: 32, cpu_base: 0.34, mem_used: 0.58}
+  - {name: wt-app-02, ip: 10.10.1.12, region: us-west-2, os: linux, arch: amd64, cpus: 8, mem_gb: 32, cpu_base: 0.27, mem_used: 0.52}
+  - {name: wt-app-03, ip: 10.20.1.13, region: us-east-1, os: linux, arch: amd64, cpus: 16, mem_gb: 64, cpu_base: 0.41, mem_used: 0.66}
+  - {name: wt-app-04, ip: 10.20.1.14, region: us-east-1, os: linux, arch: amd64, cpus: 8, mem_gb: 32, cpu_base: 0.12, mem_used: 0.38}
+  - {name: ZPRD01, ip: 10.50.0.10, region: on-prem-dc1, os: z_os, arch: s390x, cpus: 12, mem_gb: 512, cpu_base: 0.58, mem_used: 0.74}
+
+# Application conversations, exported as NetFlow by the device(s) on the path.
+# (orchestrator->auth is host-local on wt-app-01, so it never crosses a switch.)
+flows:
+  - {src: 10.10.1.11, dst: 10.10.1.12, dport: 8002, label: orchestrator->fraud, exporters: [sw-usw2-a], kbps: 1200}
+  - {src: 10.10.1.11, dst: 10.10.1.12, dport: 8003, label: orchestrator->compliance, exporters: [sw-usw2-a], kbps: 600}
+  - {src: 10.10.1.11, dst: 10.20.1.13, dport: 8004, label: orchestrator->account, exporters: [sw-usw2-a, sw-use1-b], kbps: 900}
+  - {src: 10.10.1.11, dst: 10.20.1.13, dport: 8006, label: orchestrator->payment, exporters: [sw-usw2-a, sw-use1-b], kbps: 700}
+  - {src: 10.20.1.13, dst: 10.50.0.10, dport: 8005, label: account->mainframe, exporters: [sw-use1-b, wan-rtr-use1], kbps: 1500}
+  - {src: 10.10.1.12, dst: 10.50.0.20, dport: 443, label: fraud-model-sync->dc, exporters: [sw-usw2-a, wan-rtr-usw2], kbps: 400}
+  - {src: 10.20.1.14, dst: 10.50.0.30, dport: 9092, label: audit-replication->dc, exporters: [sw-use1-b, wan-rtr-use1], kbps: 300}
+
+  # Only during the nightly batch window (condition batch_east, 02:00-04:00 ET):
+  # end-of-day ledger replication from the mainframe batch server to the cloud
+  # analytics host saturates Direct Connect B.
+  - {src: 10.50.0.40, dst: 10.20.1.14, dport: 8443, label: ledger-batch-replication, exporters: [wan-rtr-use1, sw-use1-b], kbps: 9000000, condition: batch_east}

@@ -12,7 +12,8 @@ import logging
 from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.trace import SpanKind, StatusCode
@@ -20,6 +21,7 @@ from opentelemetry import trace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from shared_otel import setup_otel
+import netfault
 
 SERVICE_NAME = "fraud-service"
 FRAUD_HIGH_RISK_RATE = float(os.getenv("FRAUD_HIGH_RISK_RATE", "0.10"))  # 10%
@@ -77,6 +79,21 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Fraud Detection Service", version="1.0.0", lifespan=lifespan)
+
+
+# Simulated network impact (network-sim): registered before instrumentation so the
+# delay lands inside the server span.
+@app.middleware("http")
+async def network_fault(request: Request, call_next):
+    if request.url.path != "/health":
+        delay = netfault.host_delay_seconds()
+        if delay:
+            await asyncio.sleep(delay)
+        if netfault.host_should_fail():
+            return JSONResponse(status_code=503, content={"error": "upstream connection reset"})
+    return await call_next(request)
+
+
 FastAPIInstrumentor.instrument_app(app)
 
 

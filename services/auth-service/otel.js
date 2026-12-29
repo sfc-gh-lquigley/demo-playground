@@ -1,5 +1,5 @@
 const { NodeSDK } = require('@opentelemetry/sdk-node');
-const { Resource } = require('@opentelemetry/resources');
+const { Resource, envDetectorSync } = require('@opentelemetry/resources');
 const { SemanticResourceAttributes } = require('@opentelemetry/semantic-conventions');
 const { OTLPTraceExporter } = require('@opentelemetry/exporter-trace-otlp-http');
 const { OTLPMetricExporter } = require('@opentelemetry/exporter-metrics-otlp-http');
@@ -14,12 +14,17 @@ const DEPLOYMENT_ENV = process.env.DEPLOYMENT_ENVIRONMENT || 'wellsfargo-demo-pr
 const SERVICE_NAMESPACE = process.env.SERVICE_NAMESPACE || 'wire-transfer';
 const OTEL_ENDPOINT = process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318';
 
-const resource = new Resource({
+// Get Observe token for authentication
+const OBSERVE_TOKEN = process.env.OBSERVE_TOKEN || '';
+const authHeader = OBSERVE_TOKEN ? { Authorization: `Bearer ${OBSERVE_TOKEN}` } : {};
+
+// Merge OTEL_RESOURCE_ATTRIBUTES (host.name, aws.region) so logs carry them too
+const resource = envDetectorSync.detect().merge(new Resource({
   [SemanticResourceAttributes.SERVICE_NAME]: SERVICE_NAME,
   [SemanticResourceAttributes.SERVICE_NAMESPACE]: SERVICE_NAMESPACE,
   [SemanticResourceAttributes.DEPLOYMENT_ENVIRONMENT]: DEPLOYMENT_ENV,
   [SemanticResourceAttributes.SERVICE_VERSION]: '1.0.0',
-});
+}));
 
 // Initialize Logger Provider
 const loggerProvider = new LoggerProvider({ resource });
@@ -27,6 +32,7 @@ loggerProvider.addLogRecordProcessor(
   new BatchLogRecordProcessor(
     new OTLPLogExporter({
       url: `${OTEL_ENDPOINT}/v1/logs`,
+      headers: { ...authHeader, 'x-observe-target-package': 'Host Explorer' },
     })
   )
 );
@@ -37,10 +43,12 @@ const sdk = new NodeSDK({
   resource,
   traceExporter: new OTLPTraceExporter({
     url: `${OTEL_ENDPOINT}/v1/traces`,
+    headers: { ...authHeader, 'x-observe-target-package': 'Tracing' },
   }),
   metricReader: new PeriodicExportingMetricReader({
     exporter: new OTLPMetricExporter({
       url: `${OTEL_ENDPOINT}/v1/metrics`,
+      headers: { ...authHeader, 'x-observe-target-package': 'Metrics' },
     }),
     exportIntervalMillis: 30000,
   }),

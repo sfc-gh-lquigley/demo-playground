@@ -17,15 +17,17 @@ from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.instrumentation.logging import LoggingInstrumentor
 
 
-def setup_otel(service_name: str):
+def setup_otel(service_name: str, cloud_platform: str = None):
     """Setup OpenTelemetry tracing, metrics, and logging"""
     print(f"[SETUP_OTEL] Starting setup for service: {service_name}")
     otel_endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318")
     deployment_env = os.getenv("DEPLOYMENT_ENVIRONMENT", "banking-demo-prod")
     service_namespace = os.getenv("SERVICE_NAMESPACE", "wire-transfer")
+    cloud_platform = cloud_platform or os.getenv("CLOUD_PLATFORM", "aws_ecs")
     print(f"[SETUP_OTEL] OTEL endpoint: {otel_endpoint}")
     print(f"[SETUP_OTEL] Deployment environment: {deployment_env}")
     print(f"[SETUP_OTEL] Service namespace: {service_namespace}")
+    print(f"[SETUP_OTEL] Cloud platform: {cloud_platform}")
     
     # Get Observe token for authentication
     observe_token = os.getenv("OBSERVE_TOKEN", "")
@@ -38,6 +40,7 @@ def setup_otel(service_name: str):
         "service.namespace": service_namespace,
         "deployment.environment": deployment_env,
         "service.version": "1.0.0",
+        "cloud.platform": cloud_platform,
     })
     
     # Tracing
