@@ -111,6 +111,14 @@ python generate_traffic.py
 
 ## Observability
 
+### Synthetic security investigations
+
+[`security-sim/README.md`](security-sim/README.md) describes an offline,
+reproducible security-evidence dataset and the additional work needed to
+recreate it in Observe. It is not a live Falcon integration.
+See [RECOVERY.md](RECOVERY.md) for the full inventory of what a fresh clone
+can restore and the remaining AWS and Observe dependencies.
+
 ### Service Map
 View in Observe: Shows all service dependencies including mainframe as external dependency
 
